@@ -33,12 +33,12 @@ export function CompositionDescriptorPanel({ materials, lang }: { materials: Mat
   const heading = "text-xs font-bold uppercase tracking-widest opacity-60";
 
   return (
-    <section className="max-w-7xl mx-auto mt-8 p-6 bg-white text-[#172B42] rounded-3xl border border-gray-200 space-y-5" aria-labelledby="composition-descriptors-heading">
+    <section className="mt-4 p-5 bg-[#fafcf9] text-[#163e36] rounded-2xl border border-[#dce7df] space-y-4" aria-labelledby="composition-descriptors-heading">
       <div>
-        <h2 id="composition-descriptors-heading" className="text-lg font-semibold">
+        <h2 id="composition-descriptors-heading" className="text-base font-semibold m-0">
           {zh ? "元素常数与组成描述符" : "Element constants and composition descriptors"}
         </h2>
-        <p className="text-sm text-gray-600 mt-1">
+        <p className="text-xs text-[#4d675f] mt-1 mb-0">
           {zh ? "同一 composition 总是得到相同描述符；表中为原始单位，模型输入另按固定尺度归一化。" : "The same composition always gives the same descriptors. Raw units are shown below; model inputs use fixed scales."}
         </p>
       </div>

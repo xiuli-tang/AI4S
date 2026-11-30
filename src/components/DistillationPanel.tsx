@@ -8,6 +8,7 @@ import { hashString } from "../engine/SeededRandom";
 import { targetSpec, type TargetKind } from "../materialContext";
 import "./distillation.css";
 import MethodNote from "./MethodNote";
+import NumberSetting from "./NumberSetting";
 
 const number = (value: number | null | undefined, digits = 4) => value == null || !Number.isFinite(value) ? "—" : Number(value.toPrecision(digits)).toString();
 const labels = (lang: "zh" | "en") => (zh: string, en: string) => lang === "zh" ? zh : en;
@@ -107,8 +108,8 @@ export function DistillationPanel({ controller: c, lang }: { controller: Distill
         <label>{t("搜索深度", "Search depth")}<select aria-label="Search depth" disabled={c.busy} value={c.options.maxDepth} onChange={event => c.setOptions({ ...c.options, maxDepth: Number(event.target.value) })}>{[2, 3, 4, 5].map(value => <option key={value}>{value}</option>)}</select></label>
         <label>{t("表达式节点上限", "Node budget")}<select aria-label="Node budget" disabled={c.busy} value={c.options.maxNodes} onChange={event => c.setOptions({ ...c.options, maxNodes: Number(event.target.value) })}>{[5, 7, 9, 11, 15].map(value => <option key={value}>{value}</option>)}</select></label>
         <label>{t("候选表达式上限", "Expression budget")}<select aria-label="Expression budget" disabled={c.busy} value={c.options.maxCandidates} onChange={event => c.setOptions({ ...c.options, maxCandidates: Number(event.target.value) })}>{[1500, 3000, 6000, 12000].map(value => <option key={value}>{value}</option>)}</select></label>
-        <label>L1<input aria-label="L1" type="number" min="0" max="1" step="0.005" value={c.options.l1} disabled={c.busy} onChange={event => { if (Number.isFinite(event.target.valueAsNumber)) c.setOptions({ ...c.options, l1: event.target.valueAsNumber }); }} /></label>
-        <label>L0<input aria-label="L0" type="number" min="0" max="1" step="0.005" value={c.options.l0} disabled={c.busy} onChange={event => { if (Number.isFinite(event.target.valueAsNumber)) c.setOptions({ ...c.options, l0: event.target.valueAsNumber }); }} /></label>
+        <NumberSetting label="L1" ariaLabel="L1" value={c.options.l1} min={0} max={1} step={0.005} lang={lang} disabled={c.busy} onCommit={l1 => c.setOptions({ ...c.options, l1 })} />
+        <NumberSetting label="L0" ariaLabel="L0" value={c.options.l0} min={0} max={1} step={0.005} lang={lang} disabled={c.busy} onCommit={l0 => c.setOptions({ ...c.options, l0 })} />
       </div>
       <p className="distillation-small">{t("算符：+ − × ÷ |·| exp √。加减检查量纲，exp 要求无量纲；无定义、近零分母与溢出直接排除。既有容忍因子和缺值标志不进入搜索。", "Operators: + − × ÷ abs exp sqrt. Units and domains are checked. Existing tolerance factors and missing-data flags are excluded.")}</p>
       <label htmlFor="distillation-supplements">{t("补充物理量 JSON（按材料 ID）", "Supplemental physics JSON by material ID")}</label>

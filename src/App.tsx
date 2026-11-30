@@ -37,6 +37,7 @@ import { isStrontiumTitanate, sameComposition } from "./synthesis/client";
 import { materialRecordKey } from "./materialContext";
 import { materialForStructure } from "./synthesis/reference";
 import MethodNote from "./components/MethodNote";
+import NumberSetting from "./components/NumberSetting";
 import ResearchControls from "./components/ResearchControls";
 import CandidateDetails from "./components/CandidateDetails";
 import { DEFAULT_SCENE_QUERY, RESEARCH_SCENES, sceneForQuery } from "./research/scenes";
@@ -148,6 +149,7 @@ export default function App() {
   const [dataIssue, setDataIssue] = useState<NetworkIssueCode | null>(null);
   const [showDocs, setShowDocs] = useState(false);
   const [expert, setExpert] = useState(false);
+  const [expertTab, setExpertTab] = useState<"params" | "tools">("params");
   const [showFormulaTools, setShowFormulaTools] = useState(false);
   const [catalogCount, setCatalogCount] = useState<number | null>(null);
   const [showAdvisor, setShowAdvisor] = useState(false);
@@ -539,6 +541,12 @@ export default function App() {
   const sceneId = sceneForQuery(hubMetadata?.query ?? hubQuery);
   const openCurrentReport = () => { void captureResearch(tx("材料筛选研究报告", "Materials screening report")).then(presentResearch).catch(e => setResearchStatus(userError(e, lang))); };
   const disabled = isLoadingData || isIterating || restoringSession;
+  const paramsLocked = disabled || isAutoRunning || state.iteration > 0;
+  const screeningDone = stopReason === "budget-exhausted" || stopReason === "candidates-exhausted";
+  const filteredPool = useMemo(() => {
+    const q = materialSearch.trim().toLowerCase();
+    return (q ? pool.filter(m => (m.formula + " " + m.id).toLowerCase().includes(q)) : pool).slice(0, 30);
+  }, [pool, materialSearch]);
   return <LanguageContext.Provider value={lang}>{presentationView}
     <div hidden={presentation} style={presentation ? { display: "none" } : undefined} className={"workflow-shell ai4s-app-shell" + (expert ? " expert-active" : "")}>
       <header className="workflow-header">
@@ -551,22 +559,84 @@ export default function App() {
       </header>
       <section className="workflow-intro"><h2>{tx("从海量材料，到值得验证的三个候选", "From a materials collection to three candidates worth testing")}</h2><p>{tx("为每个候选回答：表现如何、为什么值得关注、成本怎样、结构如何、怎么验证。", "A research answer for each candidate: performance, interpretable trends, cost, structure and verification.")}</p></section>
       <nav className="workflow-steps" aria-label={tx("研究流程", "Research workflow")}>
-        <a href="#scene-selection"><b>1</b>{tx("选场景", "Choose a scenario")}</a>
-        <a href="#screening-workspace"><b>2</b>{tx("AI 筛选", "AI screening")}</a>
-        <a href="#candidate-reports"><b>3</b>{tx("候选报告", "Candidate reports")}</a>
+        <a href="#scene-selection" className={isLoaded && pool.length > 0 ? "is-done" : "is-active"}><b>{isLoaded && pool.length > 0 ? "✓" : "1"}</b><span>{tx("选场景", "Choose a scenario")}</span><small>{pool.length ? pool.length.toLocaleString() : ""}</small></a>
+        <a href="#screening-workspace" className={screeningDone ? "is-done" : (isAutoRunning || isIterating || state.sampledCount > 0) ? "is-active" : ""}><b>{screeningDone ? "✓" : "2"}</b><span>{tx("AI 筛选", "AI screening")}</span><small>{state.sampledCount} / {totalBudget}</small></a>
+        <a href="#candidate-reports" className={shortlist.length > 0 ? "is-done" : ""}><b>{shortlist.length > 0 ? "✓" : "3"}</b><span>{tx("候选报告", "Candidate reports")}</span><small>{shortlist.length ? "Top " + shortlist.length : ""}</small></a>
       </nav>
+      {expert && <section id="expert-workspace" className="workflow-card workflow-expert" aria-label={tx("专家设置", "Expert settings")}>
+        <div className="workflow-expert-header">
+          <div>
+            <span className="workflow-eyebrow">{tx("专家模式 · 参数与实验工具", "EXPERT MODE · SETTINGS & LAB TOOLS")}</span>
+            <h2>{tx("自定义数据源、代理模型与实验验证工具", "Customize data sources, surrogate models and validation tools")}</h2>
+          </div>
+          <div className="workflow-actions">
+            <div className="workflow-expert-tabs" role="tablist" aria-label={tx("专家模式分区", "Expert mode sections")}>
+              <button type="button" role="tab" aria-selected={expertTab === "params"} aria-pressed={expertTab === "params"} onClick={() => setExpertTab("params")}>{tx("数据、采样与模型", "Data, sampling & model")}</button>
+              <button type="button" role="tab" aria-selected={expertTab === "tools"} aria-pressed={expertTab === "tools"} onClick={() => setExpertTab("tools")}>{tx("实验工具与材料检索", "Lab tools & lookup")}</button>
+            </div>
+            <button type="button" onClick={() => setExpert(false)}>{tx("收起", "Collapse")}</button>
+          </div>
+        </div>
+        {expertTab === "params" ? <>
+          {state.iteration > 0 && (
+            <div className="workflow-lock-banner" role="status">
+              <span>{tx(`当前已完成第 ${state.iteration} 轮（累计评价 ${state.sampledCount} 条），采样策略与代理模型已锁定以保持迭代记录独立可追溯。`, `Round ${state.iteration} is active (${state.sampledCount} evaluated). Sampling and model parameters are locked to keep runs traceable.`)}</span>
+              <button type="button" disabled={disabled || isAutoRunning || !pool.length} onClick={reset}>{tx("重新筛选并解锁参数", "Reset & unlock settings")}</button>
+            </div>
+          )}
+          <div className="workflow-expert-grid">
+            <DataHubPanel query={hubQuery} metadata={hubMetadata} count={pool.length} loading={isLoadingData || restoringSession} lang={lang} onChange={setHubQuery} onLoad={q => void loadData(q)} recordIds={pool.map(m => m.id)} onCalibration={useCalibration} providedCalibration={modules.calibration} calibrationEnabled={modules.calibrationEnabled} />
+            <div className="workflow-expert-column">
+              <section className="workflow-subcard workflow-settings" aria-label={tx("采样设置", "Sampling settings")}>
+                <div className="workflow-settings-head">
+                  <h3>{tx("采样策略与评价预算", "Sampling strategy & budget")}</h3>
+                  {strategy !== "UCB" && !paramsLocked && <button type="button" className="workflow-mini-btn" onClick={() => setStrategy("UCB")}>{tx("恢复 UCB", "Use UCB")}</button>}
+                </div>
+                <div className="workflow-settings-fields">
+                  <label className="number-setting number-setting-stacked">
+                    <span className="number-setting-label">{tx("下一候选选择策略", "Next-candidate strategy")}</span>
+                    <select value={strategy} disabled={paramsLocked} onChange={e => setStrategy(e.target.value as AcquisitionStrategy)}>
+                      <option value="UCB">{tx("UCB（上置信界 · 兼顾高值与探索）", "UCB (Upper confidence bound)")}</option>
+                      <option value="EI">{tx("EI（期望改进）", "EI (Expected improvement)")}</option>
+                      <option value="Uncertainty">{tx("不确定性采样（纯探索）", "Uncertainty sampling")}</option>
+                      <option value="Random">{tx("成本加权随机对照", "Cost-aware random")}</option>
+                    </select>
+                  </label>
+                  <div className="workflow-settings-pair">
+                    <NumberSetting label={tx("每批评价数", "Batch size")} value={batchSize} min={1} max={20} step={1} lang={lang} disabled={paramsLocked} onCommit={setBatchSize} />
+                    <NumberSetting label={tx(`本轮评价预算（上限 ${Math.max(1, budgetLimit)}）`, `Evaluation budget (max ${Math.max(1, budgetLimit)})`)} ariaLabel={tx("本轮评价预算", "Evaluation budget")} value={totalBudget} min={1} max={Math.max(1, budgetLimit)} step={1} lang={lang} disabled={paramsLocked} onCommit={setTotalBudget} />
+                  </div>
+                </div>
+              </section>
+              <ModelControls config={modelSettings} lang={lang} busy={isIterating} diagnostics={modelDiagnostics} locked={paramsLocked} onChange={config => { cancelComputation(); modelClient.current?.dispose(); modelClient.current = null; setModelSettings(config); setModelDiagnostics(undefined); }} />
+            </div>
+          </div>
+        </> : <div className="workflow-expert-tools">
+          <section className="workflow-subcard">
+            <h3>{tx("独立计算与实验表征工作台", "Standalone calculation & characterization workspaces")}</h3>
+            <div className="workflow-tool-grid">
+              <button type="button" onClick={openStructure}><b>{tx("导入结构 / 3D 晶胞", "Import structure / 3D cell")}</b><span>{tx("解析 CIF / POSCAR，查看配位几何与键长", "Parse CIF / POSCAR and inspect coordination")}</span></button>
+              <button type="button" onClick={openUmlip}><b>{tx("构型计算 (uMLIP)", "Configuration calculations")}</b><span>{tx("同成分固定晶胞 MACE 弛豫与能量主动学习", "Same-composition fixed-cell MACE relaxation")}</span></button>
+              <button type="button" onClick={() => openSynthesisLab()}><b>{tx("合成预审 / XRD 比对", "Synthesis / XRD lab")}</b><span>{tx("评估热力学竞争相并拟合理论与实验衍射谱", "Screen competing phases and fit XRD spectra")}</span></button>
+              <button type="button" onClick={() => setShowDocs(true)}><b>{tx("研究方法与路线图", "Methods & roadmap")}</b><span>{tx("查看回溯对照设计、表示方法与场景规划", "Review retrospective design and roadmap")}</span></button>
+            </div>
+          </section>
+          <section className="workflow-subcard">
+            <div className="workflow-lookup-bar">
+              <label>{tx("检索本轮候选池材料", "Find a material in current pool")}<input value={materialSearch} onChange={e => setMaterialSearch(e.target.value)} placeholder={tx("输入化学式（如 LiBO2）或材料 ID", "Formula (e.g. LiBO2) or material ID")} /></label>
+              <span className="workflow-badge">{tx(`显示前 ${filteredPool.length} / 共 ${pool.length.toLocaleString()} 条`, `Showing ${filteredPool.length} of ${pool.length.toLocaleString()}`)}</span>
+            </div>
+            <div className="workflow-actions workflow-material-pills">{filteredPool.map(m => <button key={m.id} type="button" onClick={() => chooseCandidate(materialRecordKey(m))}>{m.formula} · <small>{m.id}</small></button>)}</div>
+            <React.Suspense fallback={null}><DeferredSection label={tx("元素常数与组成描述符表", "Element constants & composition descriptors")}><CompositionDescriptorPanel materials={pool} lang={lang} /></DeferredSection></React.Suspense>
+          </section>
+        </div>}
+      </section>}
       <section id="scene-selection" className="workflow-card workflow-scenes"><div><span className="workflow-eyebrow">01 · {tx("选场景", "SCENARIO")}</span><h2>{tx("这次要解决什么材料问题？", "Which materials problem are you solving?")}</h2></div>
         <div className="workflow-scene-grid">{RESEARCH_SCENES.map(scene => <button key={scene.id} disabled={!scene.available || disabled || isAutoRunning} aria-pressed={sceneId === scene.id} onClick={() => { if (scene.query) { setStrategy("UCB"); setModelSettings({ ...DEFAULT_MODEL_CONFIG }); modelClient.current?.dispose(); modelClient.current = null; void loadData({ ...scene.query }, 50); } }}><b>{scene[lang]}</b><span>{lang === "zh" ? scene.descriptionZh : scene.descriptionEn}</span></button>)}</div>
         <div className="workflow-source-line"><span className="workflow-badge">{tx("数据可追溯", "Traceable data")}</span><span>{sourceLabel(hubMetadata?.effectiveSource ?? hubQuery.source, lang)} · {hubMetadata?.sourceVersion ?? hubMetadata?.datasetVersion ?? tx("正在读取目录", "Reading catalog")}</span><details><summary>{tx("来源与快照", "Source & snapshot")}</summary><p>{sourceRecord?.provenance?.reference} · {sourceRecord?.provenance?.license}</p><p className="report-identity">SHA256 {hubMetadata?.snapshotSha256 ?? "—"}</p>{sourceRecord?.provenance?.url && <a href={sourceRecord.provenance.url} target="_blank" rel="noreferrer">{tx("原始来源 / DOI", "Original source / DOI")} ↗</a>}</details></div>
       </section>
-      {expert && <section className="workflow-card workflow-expert" aria-label={tx("专家设置", "Expert settings")}><h2>{tx("专家模式 · 自定义研究", "Expert mode · custom research")}</h2><p>{tx("自定义数据、目标、模型与采样参数；切换数据会开始新的研究。", "Customize sources, objectives, models and sampling settings. Changing datasets starts a new study.")}</p>
-        <div className="workflow-expert-grid"><DataHubPanel query={hubQuery} metadata={hubMetadata} count={pool.length} loading={isLoadingData || restoringSession} lang={lang} onChange={setHubQuery} onLoad={q => void loadData(q)} recordIds={pool.map(m => m.id)} onCalibration={useCalibration} providedCalibration={modules.calibration} calibrationEnabled={modules.calibrationEnabled} />
-          <div><section className="workflow-settings"><h3>{tx("采样设置", "Sampling settings")}</h3><label>{tx("下一候选选择策略", "Next-candidate strategy")}<select value={strategy} disabled={disabled || isAutoRunning || state.iteration > 0} onChange={e => setStrategy(e.target.value as AcquisitionStrategy)}><option value="UCB">UCB</option><option value="EI">EI</option><option value="Uncertainty">{tx("不确定性采样", "Uncertainty")}</option><option value="Random">{tx("成本加权随机", "Cost-aware random")}</option></select></label><label>{tx("每批评价数", "Batch size")}<input type="number" min="1" max="20" value={batchSize} disabled={disabled || state.iteration > 0} onChange={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 1 && n <= 20) setBatchSize(n); }} /></label><label>{tx("本轮评价预算", "Evaluation budget")}<input type="number" min="1" max={Math.max(1, budgetLimit)} value={totalBudget} disabled={disabled || state.iteration > 0} onChange={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 1 && n <= budgetLimit) setTotalBudget(n); }} /></label></section>
-          <ModelControls config={modelSettings} lang={lang} busy={isIterating} diagnostics={modelDiagnostics} locked={disabled || isAutoRunning || state.iteration > 0} onChange={config => { cancelComputation(); modelClient.current?.dispose(); modelClient.current = null; setModelSettings(config); setModelDiagnostics(undefined); }} />
-          <div className="workflow-actions"><button onClick={openStructure}>{tx("导入结构 / 3D", "Import structure / 3D")}</button><button onClick={openUmlip}>{tx("构型计算", "Configuration calculations")}</button><button onClick={() => openSynthesisLab()}>{tx("合成 / XRD", "Synthesis / XRD")}</button><button onClick={() => setShowDocs(true)}>{tx("方法说明", "Methods")}</button></div></div></div>
-      </section>}
       <section id="screening-workspace" className="workflow-card">
-        <div className="workflow-section-header"><div><span className="workflow-eyebrow">02 · {tx("AI 筛选", "AI SCREENING")}</span><h2>{tx("用有限评价，找到值得继续研究的材料", "Find promising materials within an evaluation budget")}</h2></div><div className="workflow-actions"><button disabled={disabled || isAutoRunning || !pool.length} onClick={reset}>{tx("重新筛选", "Reset screening")}</button><button id="run-learning" className="workflow-primary" disabled={!isAutoRunning && (disabled || !isLoaded || !!stopReason || !!runError || budgetLimit < 1)} onClick={() => { if (isAutoRunning) cancelComputation(); setIsAutoRunning(!isAutoRunning); }}>{isAutoRunning ? tx("暂停筛选", "Pause screening") : (stopReason === "budget-exhausted" ? tx("筛选完成", "Screening complete") : tx("开始 AI 筛选", "Start AI screening"))}</button></div></div>
+        <div className="workflow-section-header"><div><span className="workflow-eyebrow">02 · {tx("AI 筛选", "AI SCREENING")}</span><h2>{tx("用有限评价，找到值得继续研究的材料", "Find promising materials within an evaluation budget")}</h2></div><div className="workflow-actions"><button disabled={disabled || isAutoRunning || !pool.length} onClick={reset}>{tx("重新筛选", "Reset screening")}</button><button id="run-learning" className={stopReason === "budget-exhausted" ? "workflow-done-btn" : "workflow-primary"} disabled={!isAutoRunning && (disabled || !isLoaded || !!stopReason || !!runError || budgetLimit < 1)} onClick={() => { if (isAutoRunning) cancelComputation(); setIsAutoRunning(!isAutoRunning); }}>{isAutoRunning ? tx("暂停筛选", "Pause screening") : (stopReason === "budget-exhausted" ? tx("✓ 筛选完成", "✓ Screening complete") : tx("开始 AI 筛选", "Start AI screening"))}</button>{stopReason === "budget-exhausted" && shortlist.length > 0 && <button type="button" className="workflow-primary" disabled={disabled} onClick={openCurrentReport}>{tx("查看完整报告", "Open complete report")} ↗</button>}</div></div>
         <div className="workflow-funnel" aria-label={tx("材料筛选漏斗", "Materials screening funnel")}>{[
           [catalogCount?.toLocaleString() ?? "—", tx("材料数据底座", "Materials collection")],
           [(hubMetadata?.matchedTotal ?? pool.length).toLocaleString(), tx("匹配场景条件", "Matching scenario")],
@@ -586,14 +656,13 @@ export default function App() {
       <details id="distillation-workspace" className="workflow-card" open={showFormulaTools} onToggle={e => setShowFormulaTools(e.currentTarget.open)}><summary>{tx("候选报告 · 可解释规律与组成分析", "Report tools · interpretable relations & composition")}</summary>{showFormulaTools && <React.Suspense fallback={<p>{tx("正在打开规律分析…", "Loading relation analysis…")}</p>}><DistillationPanel controller={distillation} lang={lang} /><DescriptorMap pool={pool} result={distillation.result} lang={lang} enabled={formulaMap} highlightedId={selectedMaterial?.id} onToggle={() => setFormulaMap(v => !v)} objective={hubMetadata?.objective ?? hubQuery.objective} /></React.Suspense>}</details>
       <details id="decision-workspace" className="workflow-card" open={paretoVisible} onToggle={e => { setParetoVisible(e.currentTarget.open); if (e.currentTarget.open) setParetoOpened(true); }}><summary>{tx("候选报告 · 性能、稳定性与成本取舍", "Report tools · performance, stability & cost")}</summary>{(paretoOpened || restoredPareto) && <React.Suspense fallback={<p>{tx("正在打开决策工具…", "Loading decision tools…")}</p>}><ParetoExplorer key={"pareto-" + (sessionRestore?.token ?? 0) + "-" + advisorRunId} materials={pool} lang={lang} suspended={presentation || !paretoVisible || restoringSession || isLoadingData} restored={modules.pareto?.workflowShared ? { token: advisorRunId + 1000, value: modules.pareto } : restoredPareto} onState={onParetoState} onSelect={chooseCandidate} onObserve={syncObservations} /></React.Suspense>}</details>
       <details className="workflow-card"><summary>{tx("我的研究 · 保存、导出与恢复", "My research · save, export & restore")}</summary><ResearchControls capture={captureResearch} onRestore={restoreResearch} onPresent={presentResearch} busy={isLoadingData || restoringSession} /></details>
-      {expert && <section className="workflow-card"><label>{tx("查找材料", "Find a material")}<input value={materialSearch} onChange={e => setMaterialSearch(e.target.value)} placeholder={tx("化学式或材料 ID", "Formula or material ID")} /></label><div className="workflow-actions">{pool.filter(m => (m.formula + " " + m.id).toLowerCase().includes(materialSearch.toLowerCase())).slice(0, 30).map(m => <button key={m.id} onClick={() => chooseCandidate(materialRecordKey(m))}>{m.formula} · {m.id}</button>)}</div><React.Suspense fallback={null}><DeferredSection label={tx("元素常数", "Element constants")}><CompositionDescriptorPanel materials={pool} lang={lang} /></DeferredSection></React.Suspense></section>}
       <CandidateDetails material={selectedMaterial} modules={modules} report={liveReport} open={showCandidate} onClose={() => setShowCandidate(false)} onAction={(action, material) => void candidateAction(action, material)} />
       <GeometryPanel artifact={geometryArtifact} materials={pool} references={modules.structures} open={showGeometry} onClose={() => setShowGeometry(false)} onApply={applyGeometry} />
       {(advisorOpened || restoredAdvisor) && <React.Suspense fallback={null}><MaterialsAdvisor open={showAdvisor} onClose={() => setShowAdvisor(false)} input={{ pool, state, strategy, batchSize, totalBudget, isRealData, runId: advisorRunId, modelConfig: modelSettings, moduleEvidence, hubMetadata, hubQuery: hubMetadata?.query ?? hubQuery, hubLoadState: isLoadingData ? "loading" : runError && !hubMetadata ? "error" : "ready" }} lang={lang} loading={isLoadingData || isIterating} request={advisorRequest} restored={restoredAdvisor} onState={onAdvisorState} onSelect={id => { const m = pool.find(m => m.id === id); setSelectedRecordKey(m ? materialRecordKey(m) : null); }} /></React.Suspense>}
       {hasOpenedStructure && <StructurePanel key={"structure-" + (sessionRestore?.token ?? 0)} restored={structureRestore} onStructure={rememberStructure} onUseStructure={(structure, action) => void useStructure({ structure, stage: structure.source.recordRef ? "database" : "imported" }, action)} open={showStructure} onClose={() => setShowStructure(false)} lang={lang} materialRequest={structureMaterial} onImportMode={openStructure} onOpenLab={structure => openSynthesisLab(undefined, structure)} />}
       {hasOpenedUmlip && <React.Suspense fallback={<p role="status">{tx("正在打开构型计算…", "Loading configuration calculations…")}</p>}><UmlipPanel key={"umlip-" + (sessionRestore?.token ?? 0)} enqueue={queueRequest} restored={restoredUmlip} onState={onUmlipState} onUseStructure={(draft, action) => void useStructure(draft, action)} open={showUmlip} onClose={() => setShowUmlip(false)} lang={lang} /></React.Suspense>}
       {labPanel}
-      {showDocs && <div className="workflow-modal" role="dialog" aria-modal="true" aria-label={tx("研究方法", "Methods")}><article className="workflow-card"><button onClick={() => setShowDocs(false)}>{tx("关闭", "Close")}</button><h2>{tx("研究方法与路线图", "Methods & roadmap")}</h2><h3>{tx("选择、解释、决策、验证", "Select, interpret, decide, verify")}</h3><p>{t.methodologyDesc}</p><p>{t.representationDesc}</p><h3>{tx("验证计划", "Validation plan")}</h3><p>{tx("多种子回溯对照 → 已知体系重发现 → 合作课题组试用 → 推荐候选合成、XRD 与性质验证。", "Multi-seed retrospective comparisons → known-material rediscovery → partner trials → candidate synthesis, XRD and property validation.")}</p><h3>{tx("场景路线图", "Scenario roadmap")}</h3><p>{tx("固态电解质：带隙与稳定性初筛，下一阶段接入离子迁移与界面评价。PCEC/SOFC：建立氧空位与电极性质数据。催化：建立反应条件一致的活性数据。", "Solid electrolytes: band-gap/stability screening, followed by ion migration and interfaces. PCEC/SOFC: vacancy and electrode datasets. Catalysis: activity data under comparable conditions.")}</p></article></div>}
+      {showDocs && <div className="workflow-modal" role="dialog" aria-modal="true" aria-label={tx("研究方法", "Methods")}><article className="workflow-card"><div className="workflow-section-header"><h2>{tx("研究方法与路线图", "Methods & roadmap")}</h2><button onClick={() => setShowDocs(false)}>{tx("关闭", "Close")}</button></div><h3>{tx("选择、解释、决策、验证", "Select, interpret, decide, verify")}</h3><p>{t.methodologyDesc}</p><p>{t.representationDesc}</p><h3>{tx("验证计划", "Validation plan")}</h3><p>{tx("多种子回溯对照 → 已知体系重发现 → 合作课题组试用 → 推荐候选合成、XRD 与性质验证。", "Multi-seed retrospective comparisons → known-material rediscovery → partner trials → candidate synthesis, XRD and property validation.")}</p><h3>{tx("场景路线图", "Scenario roadmap")}</h3><p>{tx("固态电解质：带隙与稳定性初筛，下一阶段接入离子迁移与界面评价。PCEC/SOFC：建立氧空位与电极性质数据。催化：建立反应条件一致的活性数据。", "Solid electrolytes: band-gap/stability screening, followed by ion migration and interfaces. PCEC/SOFC: vacancy and electrode datasets. Catalysis: activity data under comparable conditions.")}</p></article></div>}
       <footer className="workflow-footer">{tx("问鼎储能 · 数据 → 智能筛选 → 候选报告 → 计算与实验验证", "Wending Energy · Data → AI screening → Candidate reports → Computational & experimental validation")}</footer>
     </div>
   </LanguageContext.Provider>;

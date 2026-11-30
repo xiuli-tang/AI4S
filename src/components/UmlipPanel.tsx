@@ -9,6 +9,7 @@ import StructureViewer from "./StructureViewer";
 import "./structure.css";
 import "./umlip.css";
 import MethodNote from "./MethodNote";
+import NumberSetting from "./NumberSetting";
 import type { Restore, UmlipArchive, StructureDraft } from "../research/types";
 import { wrapFractional } from "../structures/geometry";
 
@@ -242,10 +243,10 @@ export default function UmlipPanel({ open, onClose, lang, enqueue, restored, onS
         </div>
         <p className="umlip-small">{parsing ? t("正在解析结构…", "Parsing structures…") : t("同元素计数、原子顺序与运动约束 · 满占位有序晶胞 · 最多 32 构型 / 128 原子", "Same atom counts, element order and constraints · ordered full occupancy · up to 32 configurations / 128 atoms")}</p>
         <div className="umlip-fields">
-          <label>{t("计算次数预算", "Evaluation budget")}<input aria-label={t("uMLIP 计算次数预算", "uMLIP evaluation budget")} type="number" min={1} max={candidates.length || 32} value={budget} disabled={busy} onChange={e => setBudget(Number(e.target.value))} /></label>
-          <label>{t("每轮构型数", "Batch size")}<input aria-label={t("uMLIP 每轮构型数", "uMLIP batch size")} type="number" min={1} max={4} value={batchSize} disabled={busy} onChange={e => setBatchSize(Number(e.target.value))} /></label>
-          <label>fmax / eV·Å⁻¹<input aria-label={t("uMLIP 力收敛阈值", "uMLIP force convergence threshold")} type="number" min={0.005} max={1} step={0.005} value={fmax} disabled={busy} onChange={e => setFmax(Number(e.target.value))} /></label>
-          <label>{t("最大离子步数", "Maximum ionic steps")}<input aria-label={t("uMLIP 最大离子步数", "uMLIP maximum ionic steps")} type="number" min={1} max={200} value={maxSteps} disabled={busy} onChange={e => setMaxSteps(Number(e.target.value))} /></label>
+          <NumberSetting label={t("计算次数预算", "Evaluation budget")} ariaLabel={t("uMLIP 计算次数预算", "uMLIP evaluation budget")} value={budget} min={1} max={candidates.length || 32} step={1} lang={lang} disabled={busy} onCommit={setBudget} />
+          <NumberSetting label={t("每轮构型数", "Batch size")} ariaLabel={t("uMLIP 每轮构型数", "uMLIP batch size")} value={batchSize} min={1} max={4} step={1} lang={lang} disabled={busy} onCommit={setBatchSize} />
+          <NumberSetting label="fmax / eV·Å⁻¹" ariaLabel={t("uMLIP 力收敛阈值", "uMLIP force convergence threshold")} value={fmax} min={0.005} max={1} step={0.005} lang={lang} disabled={busy} onCommit={setFmax} />
+          <NumberSetting label={t("最大离子步数", "Maximum ionic steps")} ariaLabel={t("uMLIP 最大离子步数", "uMLIP maximum ionic steps")} value={maxSteps} min={1} max={200} step={1} lang={lang} disabled={busy} onCommit={setMaxSteps} />
         </div>
         <div className="umlip-toolbar">
           <button type="button" className="umlip-primary" onClick={() => void start()} disabled={editing || candidates.length < 2 || !capabilities?.configured}>{t("开始真实 uMLIP 闭环", "Start real uMLIP loop")}</button>

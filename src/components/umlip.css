@@ -1,4 +1,4 @@
-.umlip-dialog{width:min(1400px,96vw);max-height:94vh;padding:0;border:1px solid #cad5d4;border-radius:22px;background:#f5f8f7;color:#173a37;box-shadow:0 20px 100px #163c3540;font:14px system-ui,sans-serif}
+.umlip-dialog{width:min(1400px,96vw);max-height:94vh;margin:auto;overflow:auto;padding:0;border:1px solid #cad5d4;border-radius:22px;background:#f5f8f7;color:#173a37;box-shadow:0 20px 100px #163c3540;font:14px system-ui,sans-serif}
 .umlip-dialog::backdrop{background:#102f3266;backdrop-filter:blur(4px)}
 .umlip-header{display:flex;align-items:center;justify-content:space-between;padding:22px 28px;background:#173e38;color:#f7f6e9;position:sticky;top:0;z-index:2}
 .umlip-header h2{margin:0;font-size:22px;font-weight:650;letter-spacing:.02em}.umlip-header p{margin:6px 0 0;font-size:12px;color:#c1d8ca}.umlip-header>button{color:inherit;background:transparent;border:1px solid #ffffff45;border-radius:50%;width:34px;height:34px;cursor:pointer}
